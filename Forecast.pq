@@ -1,0 +1,58 @@
+// Excel Power Query. Change these two inputs and refresh.
+let
+    DelayWeeks = 3,
+    SupplyIncrease = 0.00,
+    Plans = #table(type table [Grant=text, Week=Int64.Type, WeekStart=date, Opening=Int64.Type, Receipt=Int64.Type, Payroll=Int64.Type, Supplies=Int64.Type, Transport=Int64.Type, Operations=Int64.Type], {
+        {"Education", 1, #date(2027,1,4), 35000, 0, 0, 3769, 800, 984},
+        {"Education", 2, #date(2027,1,11), 0, 0, 0, 2555, 1429, 944},
+        {"Education", 3, #date(2027,1,18), 0, 0, 0, 2372, 1261, 777},
+        {"Education", 4, #date(2027,1,25), 0, 0, 9400, 2127, 787, 950},
+        {"Education", 5, #date(2027,2,1), 0, 70000, 0, 3498, 733, 983},
+        {"Education", 6, #date(2027,2,8), 0, 0, 0, 2328, 1349, 691},
+        {"Education", 7, #date(2027,2,15), 0, 0, 0, 3062, 1113, 895},
+        {"Education", 8, #date(2027,2,22), 0, 0, 9400, 3006, 1012, 777},
+        {"Education", 9, #date(2027,3,1), 0, 0, 0, 3674, 1477, 789},
+        {"Education", 10, #date(2027,3,8), 0, 0, 0, 2065, 994, 558},
+        {"Education", 11, #date(2027,3,15), 0, 0, 0, 3559, 1389, 879},
+        {"Education", 12, #date(2027,3,22), 0, 0, 9400, 2622, 1035, 900},
+        {"Education", 13, #date(2027,3,29), 0, 0, 0, 2292, 1448, 777},
+        {"Health", 1, #date(2027,1,4), 59000, 0, 0, 2633, 1466, 976},
+        {"Health", 2, #date(2027,1,11), 0, 0, 0, 3935, 1338, 856},
+        {"Health", 3, #date(2027,1,18), 0, 0, 0, 2417, 863, 464},
+        {"Health", 4, #date(2027,1,25), 0, 0, 14000, 2344, 714, 477},
+        {"Health", 5, #date(2027,2,1), 0, 0, 0, 3819, 1090, 793},
+        {"Health", 6, #date(2027,2,8), 0, 86000, 0, 2987, 1502, 583},
+        {"Health", 7, #date(2027,2,15), 0, 0, 0, 2364, 1157, 718},
+        {"Health", 8, #date(2027,2,22), 0, 0, 14000, 3876, 884, 554},
+        {"Health", 9, #date(2027,3,1), 0, 0, 0, 2496, 952, 822},
+        {"Health", 10, #date(2027,3,8), 0, 0, 0, 3677, 1257, 903},
+        {"Health", 11, #date(2027,3,15), 0, 0, 0, 3478, 1453, 695},
+        {"Health", 12, #date(2027,3,22), 0, 0, 14000, 2849, 1151, 509},
+        {"Health", 13, #date(2027,3,29), 0, 0, 0, 2244, 1115, 428},
+        {"Water", 1, #date(2027,1,4), 30000, 0, 0, 2986, 1142, 704},
+        {"Water", 2, #date(2027,1,11), 0, 0, 0, 2604, 1144, 978},
+        {"Water", 3, #date(2027,1,18), 0, 0, 0, 3184, 1053, 555},
+        {"Water", 4, #date(2027,1,25), 0, 54000, 6100, 2966, 1371, 424},
+        {"Water", 5, #date(2027,2,1), 0, 0, 0, 3403, 1435, 660},
+        {"Water", 6, #date(2027,2,8), 0, 0, 0, 2837, 1076, 787},
+        {"Water", 7, #date(2027,2,15), 0, 0, 0, 4064, 984, 578},
+        {"Water", 8, #date(2027,2,22), 0, 0, 6100, 2434, 1221, 584},
+        {"Water", 9, #date(2027,3,1), 0, 0, 0, 2217, 1156, 808},
+        {"Water", 10, #date(2027,3,8), 0, 0, 0, 2113, 1063, 842},
+        {"Water", 11, #date(2027,3,15), 0, 0, 0, 3787, 1178, 835},
+        {"Water", 12, #date(2027,3,22), 0, 0, 6100, 3408, 1117, 639},
+        {"Water", 13, #date(2027,3,29), 0, 0, 0, 2110, 932, 510}
+    }),
+    Forecast = (fund as table) as table =>
+        let
+            Ordered = Table.Sort(fund, {{"Week", Order.Ascending}}),
+            Inflows = Table.AddColumn(Ordered, "Received", each if [Week] <= DelayWeeks then 0 else Ordered[Receipt]{[Week]-DelayWeeks-1}, Int64.Type),
+            Flows = Table.AddColumn(Inflows,"Payments",each [Payroll]+Number.Round([Supplies]*(1+SupplyIncrease),0,RoundingMode.AwayFromZero)+[Transport]+[Operations],Int64.Type),
+            Balance = Table.AddColumn(Flows,"Closing",each Ordered[Opening]{0}+List.Sum(List.FirstN(Flows[Received],[Week]))-List.Sum(List.FirstN(Flows[Payments],[Week])),Int64.Type),
+            Start = Table.AddColumn(Balance,"OpeningCash", each [Closing]-[Received]+[Payments],Int64.Type),
+            Gap = Table.AddColumn(Start,"Shortfall", each List.Max({0,-[Closing]}),Int64.Type)
+        in Table.SelectColumns(Gap,{"Grant","Week","WeekStart","OpeningCash","Received","Payments","Closing","Shortfall"}),
+    ByFund = Table.Group(Plans, {"Grant"}, {{"Cash", each Forecast(_)}}),
+    Result = Table.Combine(ByFund[Cash])
+in
+    Result

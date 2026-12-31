@@ -1,0 +1,15 @@
+Create separate measures in Power BI after importing orders.json as orders. Set Due and Received to Date and the four numeric fields to Whole number.
+
+Orders = COUNTROWS(orders)
+
+OTIF Orders = COUNTROWS(FILTER(orders, orders[Received] <= orders[Due] && orders[Delivered] >= orders[Ordered]))
+
+OTIF % = DIVIDE([OTIF Orders], [Orders])
+
+Missing Units = SUM(orders[Ordered]) - SUM(orders[Delivered])
+
+Freight per Order = DIVIDE(SUM(orders[FreightUSD]),[Orders])
+
+Late Orders = COUNTROWS(FILTER(orders,orders[Received] > orders[Due]))
+
+Use Due for the month axis. Format OTIF % as Percentage. Slice by City and Vendor.
